@@ -21,6 +21,10 @@ params.scripts_dir = params.scripts_dir ?: "${projectRoot}/scripts"
 params.multiqc_config = params.multiqc_config ?: "${projectRoot}/pipelines/multiqc/bowtie_vs_pave.multiqc.yml"
 params.patients_metadata = params.patients_metadata ?: "${projectRoot}/metadata/cohort/patients_metadata.tsv"
 params.genexpert_results = params.genexpert_results ?: "${projectRoot}/metadata/cohort/genexpert_results.tsv"
+params.genome_complete_min = params.genome_complete_min ?: 1.0
+params.genome_near_complete_min = params.genome_near_complete_min ?: 0.9
+params.genome_recovered_min = params.genome_recovered_min ?: 0.8
+params.study_sample_pattern = params.study_sample_pattern ?: "."
 params.analysis_name = params.analysis_name ?: null
 params.step_name = params.step_name ?: "02.mapping_vs_pave"
 params.input_step_name = params.input_step_name ?: "01.bucketing"
@@ -214,6 +218,28 @@ process AGGREGATE_COVSTATS {
     """
 }
 
+process GENOME_RECOVERY {
+    tag "genome_recovery"
+    conda params.conda_env
+    publishDir { "${params.reports_dir}" }, mode: 'copy'
+
+    input:
+    path covstats
+
+    output:
+    path "genome_recovery.tsv", emit: recovery
+
+    script:
+    """
+    "${params.scripts_dir}/coverage/genome_recovery.py" \\
+      --complete "${params.genome_complete_min}" \\
+      --near-complete "${params.genome_near_complete_min}" \\
+      --recovered "${params.genome_recovered_min}" \\
+      --sample-pattern "${params.study_sample_pattern}" \\
+      "${covstats}" "genome_recovery.tsv"
+    """
+}
+
 process AGGREGATE_STRAIN_COVERAGE_REPORT {
     tag "strain_coverage_report"
     publishDir { "${params.reports_dir}" }, mode: 'copy'
@@ -327,7 +353,8 @@ workflow {
     def strains = AGGREGATE_STRAINS(mappedDone)
     def covstats = AGGREGATE_COVSTATS(mappedDone)
     def strain_report = AGGREGATE_STRAIN_COVERAGE_REPORT(strains.strains, covstats.covstats)
-    def reports_done = strains.mix(covstats).mix(strain_report).collect()
+    def recovery = GENOME_RECOVERY(covstats.covstats)
+    def reports_done = strains.mix(covstats).mix(strain_report).mix(recovery).collect()
     def multiqc_config_file = file(params.multiqc_config)
     MULTIQC(multiqc_config_file, reports_done)
 }

@@ -34,3 +34,22 @@ Wrappers:
   - mapping/coverage summaries
   - strain assignment + coverage table (top strains with averaged genome/E6/E7 coverage and patient metadata)
   - MultiQC report: `results/reports/targeted_analysis/02_mapping_vs_pave.report.html`
+
+## Genome recovery
+
+A genome is recovered when at least 80% of the reference positions are
+covered at depth >= 10 (`cov_breadth_10x` in `cov_stats.tsv`). Recovered
+genomes are classified by that fraction:
+
+| Class | Fraction of positions at depth >= 10 |
+|---|---|
+| `complete` | 100% (every position) |
+| `near_complete` | >= 90% |
+| `recovered` | >= 80% |
+
+Each genome gets the highest class it reaches. The minimum fractions are the
+parameters `genome_complete_min`, `genome_near_complete_min` and
+`genome_recovered_min` in `config/pipelines/bowtie_vs_pave.config`; only samples
+matching `study_sample_pattern` (`^KHCA-`) are listed, which leaves out controls. The
+recovered genomes are written to `reports/genome_recovery.tsv`
+(`scripts/coverage/genome_recovery.py`), one line per sample and strain.

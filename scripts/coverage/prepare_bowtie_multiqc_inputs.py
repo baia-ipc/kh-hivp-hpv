@@ -25,7 +25,7 @@ def format_covstats_row(header, row):
     for idx, colname in enumerate(header):
         if idx >= len(formatted):
             break
-        if colname.endswith("breadth"):
+        if "breadth" in colname:
             formatted[idx] = format_breadth_value(formatted[idx])
     return formatted
 

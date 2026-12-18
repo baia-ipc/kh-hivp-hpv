@@ -19,8 +19,7 @@ SAMPLES_FILE=${SAMPLES_FILE:-}
 SAMPLES_TSV=${SAMPLES_TSV:-$REPO_ROOT/metadata/seq_samples/samples_targeted_analysis.tsv}
 STRAINS_TSV=${STRAINS_TSV:-$REPO_ROOT/outs/targeted_analysis/02.mapping_vs_pave/reports/strains.tsv}
 MAPPING_OUTDIR=${MAPPING_OUTDIR:-$REPO_ROOT/outs/targeted_analysis/02.mapping_vs_pave}
-COV_STATS_TSV=${COV_STATS_TSV:-$MAPPING_OUTDIR/reports/cov_stats.tsv}
-MIN_COV_BREADTH=${MIN_COV_BREADTH:-0.9}
+GENOME_RECOVERY_TSV=${GENOME_RECOVERY_TSV:-$MAPPING_OUTDIR/reports/genome_recovery.tsv}
 MIN_CONSENSUS_DEPTH=${MIN_CONSENSUS_DEPTH:-10}
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
@@ -33,7 +32,7 @@ Environment overrides:
   BCF_DIR, BCF_RUN_ID, OUT_DIR
   SAMPLES, SAMPLES_FILE, SAMPLES_TSV
   STRAINS_TSV, STRAINS_MATCH, MAPPING_OUTDIR
-  COV_STATS_TSV, MIN_COV_BREADTH, MIN_CONSENSUS_DEPTH
+  GENOME_RECOVERY_TSV, MIN_CONSENSUS_DEPTH
 EOFHELP
   exit 0
 fi
@@ -150,33 +149,32 @@ if [[ -z "$SAMPLES" && -f "$STRAINS_TSV" && -n "$BCF_RUN_ID" ]]; then
     'NR>1 && $1==run && $2 ~ /^KHCA-/ && $4 ~ ("(^|,)"hpv"(,|$)") {print $2}' \
     "$STRAINS_TSV" | sort -u)
 
-  if [[ -n "$candidate_samples" && -n "$MIN_COV_BREADTH" && -f "$COV_STATS_TSV" ]]; then
-    # Keep only samples whose genome-wide breadth for this strain clears the
-    # threshold, so low-coverage hits (a handful of stray reads) are dropped.
-    SAMPLES=$(awk -F'\t' -v hpv="$HPV_TYPE" -v minb="$MIN_COV_BREADTH" '
+  # Keep only samples with a recovered genome of this type: genome_recovery.tsv
+  # (scripts/coverage/genome_recovery.py) lists the genomes with enough of the
+  # reference covered at depth >= 10.
+  if [[ -n "$candidate_samples" ]]; then
+    if [[ ! -f "$GENOME_RECOVERY_TSV" ]]; then
+      echo "Error: genome recovery table not found: $GENOME_RECOVERY_TSV" >&2
+      exit 1
+    fi
+    SAMPLES=$(awk -F'\t' -v hpv="$HPV_TYPE" '
         FNR==NR { cand[$1]=1; next }
         FNR==1 {
           for (i=1; i<=NF; i++) {
             if ($i=="sample") sc=i
             else if ($i=="strain") tc=i
-            else if ($i=="avg_cov_breadth") bc=i
           }
           next
         }
-        (sc && tc && bc && $tc==hpv && ($bc+0) >= (minb+0) && ($sc in cand)) { print $sc }
-      ' <(printf '%s\n' "$candidate_samples") "$COV_STATS_TSV" | sort -u | xargs)
+        (sc && tc && $tc==hpv && ($sc in cand)) { print $sc }
+      ' <(printf '%s\n' "$candidate_samples") "$GENOME_RECOVERY_TSV" | sort -u | xargs)
 
     dropped=$(comm -23 \
       <(printf '%s\n' "$candidate_samples" | sort -u) \
       <(printf '%s\n' $SAMPLES | tr ' ' '\n' | sort -u) | xargs)
     if [[ -n "$dropped" ]]; then
-      echo "Info: excluded low-breadth ${HPV_TYPE} samples (avg_cov_breadth < ${MIN_COV_BREADTH}): $dropped" >&2
+      echo "Info: excluded ${HPV_TYPE} samples without a recovered genome: $dropped" >&2
     fi
-  else
-    if [[ -n "$candidate_samples" ]]; then
-      echo "Warning: coverage stats not found ($COV_STATS_TSV); skipping breadth filter." >&2
-    fi
-    SAMPLES=$(printf '%s\n' "$candidate_samples" | xargs)
   fi
 fi
 

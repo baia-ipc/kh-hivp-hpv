@@ -78,6 +78,8 @@ Key parameters:
 
 ### `scripts/coverage/covstats.py`
 Purpose: Compute per-strain coverage depth and breadth from `samtools depth -aa`.
+The output has the mean depth, the breadth at depth >= 1 (`cov_breadth`) and the
+breadth at depth >= 10 (`cov_breadth_10x`), as fractions of the reference length.
 Optionally computes coverage over features (E6/E7) using feature TSVs.
 Key parameters:
 - `<depth_file>`: `samtools depth -aa` output.
@@ -95,11 +97,30 @@ Key parameters:
 ### `scripts/coverage/aggregate_covstats.py`
 Purpose: Aggregate per-sample `*.depth.stats` files into a combined table
 filtered by minimum depth/breadth thresholds for reporting and MultiQC.
+Columns are read by header name; `cov_breadth_10x` is carried to the output.
 Key parameters:
 - `<input_dir>`: root containing `run_id/*.depth.stats`.
 - `<output_file>`: aggregated output TSV.
 - `--depth`: minimum mean depth threshold.
 - `--breadth`: minimum breadth threshold.
+
+### `scripts/coverage/genome_recovery.py`
+Purpose: Select the recovered genomes from the aggregated `cov_stats.tsv` and
+classify them by the fraction of reference positions at depth >= 10
+(`cov_breadth_10x`): `complete` (1.0, all positions), `near_complete` (>= 0.9)
+and `recovered` (>= 0.8, the minimum for a genome to be kept). Each genome gets
+the highest class it reaches.
+Key parameters:
+- `<cov_stats>`: aggregated table from `aggregate_covstats.py`.
+- `<output_file>`: TSV with one line per recovered genome and a `recovery_class` column.
+- `--complete`, `--near-complete`, `--recovered`: minimum fractions (defaults 1.0, 0.9, 0.8).
+- `--sample-pattern`: regular expression a sample name must match, to leave out controls (the pipeline sets `^KHCA-`).
+
+Example:
+
+```bash
+scripts/coverage/genome_recovery.py outs/targeted_analysis/02.mapping_vs_pave/reports/cov_stats.tsv genome_recovery.tsv
+```
 
 ### `scripts/coverage/aggregate_depth_stats.py`
 Purpose: Aggregate simple depth statistics across runs, filtering by mean depth

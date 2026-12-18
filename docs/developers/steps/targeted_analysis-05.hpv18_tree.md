@@ -33,6 +33,11 @@ rotated to start where the PaVE HPV18 reference starts
 listed in `lineages_ref_rotated.tsv` and `selected_rotated.tsv` in the derived
 inputs directory.
 
+Samples enter the tree if they have a recovered HPV18 genome in
+`outs/targeted_analysis/02.mapping_vs_pave/reports/genome_recovery.tsv` (at least
+80% of the reference positions at depth >= 10, see step 02). Consensus positions
+with depth below 10 are masked with N.
+
 Set `--iqtree_seed <number>` to make the IQ-TREE run repeatable.
 
 ## Outputs

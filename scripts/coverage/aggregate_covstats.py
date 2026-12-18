@@ -21,25 +21,24 @@ Options:
 
 Input files have this structure
 
-strain<tab>avg_cov_depth<tab>cov_breadth[<tab>...]
+#strain<tab>avg_cov_depth<tab>cov_breadth<tab>cov_breadth_10x[<tab>...]
 e.g.
 
-HPV1REF 0.0     0.0
-HPV6REF 0.0     0.0
-HPV18REF        2.0582919689448897      0.7239404352806414
-HPV2REF 0.0     0.0
+HPV6REF 0.0     0.0     0.0
+HPV18REF        2.0582919689448897      0.7239404352806414      0.0
 
-after the avg_cov_depth and cov_breadth values there may be other values
-which are the features average coverage depth and coverage breadth
-named as "<FEATURE>_avg_cov_depth" and "<FEATURE>_cov_breadth"
-the names can be obtained from the header of the file
+cov_breadth is the fraction of positions with depth >= 1 and
+cov_breadth_10x the fraction with depth >= 10. After these values there
+may be other values which are the features average coverage depth and
+coverage breadth named as "<FEATURE>_avg_cov_depth" and
+"<FEATURE>_cov_breadth". Columns are found by name in the header line.
 
 this scripts collects the info for each strain for which the values
 of mean coverage and coverage breadth are at or above the given thresholds
 
 the output file has the following structure
 
-run_id<tab>sample<tab>strain<tab>avg_cov_depth<tab>cov_breadth[<tab>...]
+run_id<tab>sample<tab>strain<tab>avg_cov_depth<tab>avg_cov_breadth<tab>cov_breadth_10x[<tab>...]
 
 again, after the values for the genome, the features values may be added
 if they are present in the input files
@@ -51,9 +50,29 @@ from pathlib import Path
 import os
 from collections import OrderedDict
 
+def read_stats_file(path, run_id, sample):
+    """Yield (key, avg_cov_depth, cov_breadth, cov_breadth_10x, features) per strain.
+
+    Columns are found by name in the header line; features maps
+    <FEATURE> to (avg_cov_depth, cov_breadth) as written in the file.
+    """
+    with open(path, 'r') as f:
+        col = {name: i for i, name in enumerate(f.readline().rstrip('\n').split('\t'))}
+        for needed in ('avg_cov_depth', 'cov_breadth', 'cov_breadth_10x'):
+            if needed not in col:
+                raise ValueError(f'Column {needed} not found in {path}')
+        featnames = [h[:-len('_avg_cov_depth')] for h in col if h.endswith('_avg_cov_depth')]
+        for line in f:
+            elems = line.rstrip('\n').split('\t')
+            features = {name: (elems[col[f'{name}_avg_cov_depth']], elems[col[f'{name}_cov_breadth']])
+                        for name in featnames}
+            key = "\t".join((run_id, sample, elems[0].replace('REF', '')))
+            yield (key, float(elems[col['avg_cov_depth']]), float(elems[col['cov_breadth']]),
+                   float(elems[col['cov_breadth_10x']]), features)
+
+
 def main(input_dir, output_file, depth_threshold, breadth_threshold):
-    # first collect all output info, in order to know which features to write
-    features = set()
+    featnames = []
     genome_results = OrderedDict()
     features_results = {}
     for run_id in os.listdir(input_dir):
@@ -62,42 +81,24 @@ def main(input_dir, output_file, depth_threshold, breadth_threshold):
         for file in os.listdir(Path(input_dir).joinpath(run_id)):
             if not file.endswith('.depth.stats'):
                 continue
-            with open(Path(input_dir).joinpath(run_id).joinpath(file), 'r') as f:
-                sample = file.replace('.depth.stats', '')
-                header = f.readline().strip().split('\t')
-                features_order = []
-                for h in header:
-                    if h.endswith('_avg_cov_depth'):
-                        featname = h.replace('_avg_cov_depth', '')
-                        features.add(featname)
-                        features_order.append(featname)
-                for line in f:
-                    elems = line.strip().split('\t')
-                    strain = elems[0]
-                    strain = strain.replace('REF', '')
-                    avg_cov_depth = float(elems[1])
-                    cov_breadth = float(elems[2])
-                    if avg_cov_depth >= depth_threshold:
-                        key = "\t".join((run_id, sample, strain))
-                        features_results[key] = {}
-                        for i, featname in enumerate(features_order):
-                            features_results[key][featname] = (elems[3 + (i * 2)], elems[4 + (i * 2)])
-                        if cov_breadth >= breadth_threshold or \
-                                any(v[1] != "NA" and float(v[1]) >= breadth_threshold for v in features_results[key].values()):
-                            genome_results[key] = (avg_cov_depth, cov_breadth)
-    # write the output file
+            sample = file.replace('.depth.stats', '')
+            for key, depth, breadth, breadth_10x, features in read_stats_file(
+                    Path(input_dir).joinpath(run_id).joinpath(file), run_id, sample):
+                featnames.extend(n for n in features if n not in featnames)
+                if depth >= depth_threshold and breadth >= breadth_threshold:
+                    features_results[key] = features
+                    genome_results[key] = (depth, breadth, breadth_10x)
     with open(output_file, 'w') as out:
-        out.write('run_id\tsample\tstrain\tavg_cov_depth\tavg_cov_breadth')
-        for featname in features:
+        out.write('run_id\tsample\tstrain\tavg_cov_depth\tavg_cov_breadth\tcov_breadth_10x')
+        for featname in featnames:
             out.write(f'\t{featname}_avg_cov_depth\t{featname}_cov_breadth')
         out.write('\n')
-        for key, (avg_cov_depth, cov_breadth) in genome_results.items():
-            if avg_cov_depth >= depth_threshold and cov_breadth >= breadth_threshold:
-                out.write(f'{key}\t{avg_cov_depth}\t{cov_breadth}')
-                for featname in features:
-                    f_avg_cov_depth, f_cov_breadth = features_results[key][featname]
-                    out.write(f'\t{f_avg_cov_depth}\t{f_cov_breadth}')
-                out.write('\n')
+        for key, (depth, breadth, breadth_10x) in genome_results.items():
+            out.write(f'{key}\t{depth}\t{breadth}\t{breadth_10x}')
+            for featname in featnames:
+                f_depth, f_breadth = features_results[key].get(featname, ('NA', 'NA'))
+                out.write(f'\t{f_depth}\t{f_breadth}')
+            out.write('\n')
 
 
 def parse_args(args):

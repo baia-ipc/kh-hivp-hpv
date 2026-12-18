@@ -24,6 +24,16 @@ Lineage reference tip lists are generated during tree construction and written t
 Outgroup accessions live in `metadata/hpv16_tree/hpv16_tree_outgroups.txt` and
 `metadata/hpv18_tree/hpv18_tree_outgroups.txt`, and are extracted from the PAVE FASTA.
 
+## Tests
+
+Run the unit tests from the repository root, with the Python of the pipeline
+environment (`pipelines/conda_env/pipeline.env.yml`, which provides docopt and
+Biopython; Nextflow builds it under `.conda/` on the first run):
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
 ## Script reference
 
 - Repository script reference: `docs/developers/SCRIPTS.md`

@@ -60,8 +60,7 @@ params.selection_list = params.containsKey('selection_list') ? params.selection_
 params.selection_columns = params.containsKey('selection_columns') ? params.selection_columns : null
 params.samples_tsv = params.containsKey('samples_tsv') ? params.samples_tsv : null
 params.strains_tsv = params.containsKey('strains_tsv') ? params.strains_tsv : null
-params.cov_stats_tsv = params.containsKey('cov_stats_tsv') ? params.cov_stats_tsv : null
-params.min_cov_breadth = params.containsKey('min_cov_breadth') ? params.min_cov_breadth : 0.9
+params.genome_recovery_tsv = params.containsKey('genome_recovery_tsv') ? params.genome_recovery_tsv : null
 params.min_consensus_depth = params.containsKey('min_consensus_depth') ? params.min_consensus_depth : 10
 params.bcf_dir = params.containsKey('bcf_dir') ? params.bcf_dir : null
 params.bcf_run_id = params.containsKey('bcf_run_id') ? params.bcf_run_id : null
@@ -423,8 +422,7 @@ process PREP_SAMPLES {
     BCF_RUN_ID="${params.bcf_run_id ?: ''}" \\
     SAMPLES_TSV="${params.samples_tsv}" \\
     STRAINS_TSV="${params.strains_tsv ?: ''}" \\
-    COV_STATS_TSV="${params.cov_stats_tsv ?: ''}" \\
-    MIN_COV_BREADTH="${params.min_cov_breadth}" \\
+    GENOME_RECOVERY_TSV="${params.genome_recovery_tsv ?: ''}" \\
     MIN_CONSENSUS_DEPTH="${params.min_consensus_depth}" \\
     "${params.sample_prep_script}"
     cp "${params.derived_dir}/samples.fasta" samples.fasta

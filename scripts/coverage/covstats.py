@@ -3,9 +3,11 @@
 """
 Compute coverage statistics from the 'samtools depth -aa' output
 
-The script computes:
+The script computes, for each strain:
     - average depth of coverage
-    - breadth of coverage
+    - breadth of coverage: fraction of reference positions with depth >= 1
+    - breadth at 10x: fraction of reference positions with depth >= 10
+      (the depth used to call a consensus base, see MIN_DEPTH)
 
 Usage: covstats.py [options] <depth_file> <output_file> [<tsvfiles>]
 
@@ -29,6 +31,8 @@ Options:
 import docopt
 import sys
 
+MIN_DEPTH = 10
+
 def main(depth_file, output_file, tsvfiles, features):
     depth = {}
     with open(depth_file, 'r') as f:
@@ -39,7 +43,7 @@ def main(depth_file, output_file, tsvfiles, features):
             depth[strain].append(int(line.strip().split()[2]))
 
     outfile = open(output_file, 'w')
-    outfile.write('#strain\tavg_cov_depth\tcov_breadth')
+    outfile.write(f'#strain\tavg_cov_depth\tcov_breadth\tcov_breadth_{MIN_DEPTH}x')
     if tsvfiles:
         for feature in features:
             outfile.write(f'\t{feature}_avg_cov_depth\t{feature}_cov_breadth')
@@ -47,6 +51,7 @@ def main(depth_file, output_file, tsvfiles, features):
     for strain in depth:
         avg_depth = sum(depth[strain]) / len(depth[strain])
         breadth = len([d for d in depth[strain] if d > 0]) / len(depth[strain])
+        breadth_min_depth = len([d for d in depth[strain] if d >= MIN_DEPTH]) / len(depth[strain])
         if tsvfiles:
             feature_results = {}
             with open(f'{tsvfiles}/{strain}.tsv', 'r') as f:
@@ -60,7 +65,7 @@ def main(depth_file, output_file, tsvfiles, features):
                     feature_avg_depth = sum(feature_depth) / len(feature_depth)
                     feature_breadth = len([d for d in feature_depth if d > 0]) / len(feature_depth)
                     feature_results[feature] = (feature_avg_depth, feature_breadth)
-            outfile.write(f'{strain}\t{avg_depth}\t{breadth}')
+            outfile.write(f'{strain}\t{avg_depth}\t{breadth}\t{breadth_min_depth}')
             for feature in features:
                 if feature in feature_results:
                     f_avg_depth = feature_results[feature][0]
@@ -70,7 +75,8 @@ def main(depth_file, output_file, tsvfiles, features):
                     outfile.write('\tNA\tNA')
             outfile.write('\n')
         else:
-            outfile.write(f'{strain}\t{avg_depth}\t{breadth}\n')
+            outfile.write(f'{strain}\t{avg_depth}\t{breadth}\t{breadth_min_depth}\n')
+    outfile.close()
 
 if __name__ == '__main__':
     args = docopt.docopt(__doc__, version='0.1')
